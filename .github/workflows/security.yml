@@ -1,0 +1,95 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # weekly, Monday 06:00
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read # gitleaks-action lists PR commits via the API on pull_request events
+
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    # CodeQL uploads to GitHub code scanning, which needs a PUBLIC repo or GitHub
+    # Advanced Security. On a private repo without GHAS it can't run, so skip it
+    # (no red check) rather than fail. It runs automatically once the repo is
+    # public or GHAS is enabled. continue-on-error is a belt-and-suspenders for
+    # transient upload/permission hiccups on public repos.
+    # RUN_CI=false skips all security jobs too (see CLAUDE.md "Turning CI off").
+    if: ${{ vars.RUN_CI != 'false' && github.event.repository.private != true }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [go, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/autobuild@v3
+      - uses: github/codeql-action/analyze@v3
+
+  govulncheck:
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Use a current Go so the standard library is patched (govulncheck
+          # flags stdlib CVEs against the toolchain version).
+          go-version: '1.25'
+      - name: govulncheck
+        working-directory: services/api
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  npm-audit:
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: npm audit (high+)
+        run: npm audit --audit-level=high
+
+  gitleaks:
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  trivy:
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy filesystem + IaC scan
+        # Install Trivy from its official script rather than the marketplace
+        # action, so the workflow doesn't depend on chasing a valid action tag.
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/trivy" --version
+          "$RUNNER_TEMP/bin/trivy" fs \
+            --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --ignore-unfixed \
+            .

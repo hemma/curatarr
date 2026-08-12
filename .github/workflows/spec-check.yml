@@ -1,0 +1,44 @@
+name: Spec check
+
+on:
+  pull_request:
+    # Include labeled/unlabeled so the change gate re-runs when a
+    # 'chore'/'docs' exemption label is added or removed.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  specs:
+    # Master switch: RUN_CI=false skips this (see CLAUDE.md "Turning CI off"). The
+    # spec/AC/change gates then run locally via `npm run ci`.
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate spec structure
+        run: node scripts/validate-specs.mjs
+
+      - name: AC ↔ test traceability
+        run: node scripts/check-ac-traceability.mjs
+
+      - name: Change gate (spec required + ACs checked off)
+        if: github.event_name == 'pull_request'
+        env:
+          CHANGE_REF: |
+            ${{ github.event.pull_request.title }}
+            ${{ github.event.pull_request.body }}
+            ${{ github.head_ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          CHANGED_FILES="$(git diff --name-only origin/${{ github.base_ref }}...HEAD)" \
+            node scripts/check-change-gate.mjs

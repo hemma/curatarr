@@ -1,0 +1,41 @@
+name: Deploy app (reusable)
+
+# Reusable deploy for one Fly app. Syncs GitHub-held secrets/variables to Fly
+# (GitHub is the source of truth — see scripts/sync-fly-secrets.mjs), then
+# deploys. Callers pass `secrets: inherit` so this workflow can see the whole
+# secrets/vars context. See docs/deployment.md.
+on:
+  workflow_call:
+    inputs:
+      app-config:
+        description: Path to the app's fly.toml
+        required: true
+        type: string
+      environment:
+        description: GitHub environment holding the secrets/variables
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Sync GitHub secrets/variables → Fly (staged)
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          VARS_JSON: ${{ toJSON(vars) }}
+          FLY_CONFIG: ${{ inputs.app-config }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: node scripts/sync-fly-secrets.mjs
+
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --config ${{ inputs.app-config }}

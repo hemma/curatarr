@@ -1,0 +1,8 @@
+# Default owners for everything. Replace with your team/handle.
+* @hemma
+
+# Areas that warrant extra care.
+/openspec/            @hemma
+/docs/adr/            @hemma
+/.github/workflows/   @hemma
+/infra/               @hemma

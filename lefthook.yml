@@ -1,0 +1,38 @@
+# lefthook — git hooks for the whole monorepo (Go + TS). Install with:
+#   lefthook install    (npm run prepare does this)
+# See docs/guidelines/code-style.md and docs/security.md.
+
+pre-commit:
+  parallel: true
+  commands:
+    biome:
+      glob: "*.{js,ts,jsx,tsx,json}"
+      run: npx biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+    gofmt:
+      glob: "*.go"
+      run: gofmt -w {staged_files}
+      stage_fixed: true
+    golangci:
+      # Runs inside the Go module (repo root isn't one). Add a line per service.
+      glob: "services/api/**/*.go"
+      run: cd services/api && golangci-lint run --new-from-rev=HEAD --fix ./...
+    gitleaks:
+      run: gitleaks protect --staged --redact --no-banner || true
+
+commit-msg:
+  commands:
+    commitlint:
+      run: npx commitlint --edit {1}
+
+pre-push:
+  parallel: true
+  commands:
+    go-test:
+      glob: "*.go"
+      run: (cd services/api && go test ./...)
+    ts-test:
+      glob: "*.{ts,tsx}"
+      run: npm run test --workspaces --if-present
+    spec-validate:
+      run: node scripts/validate-specs.mjs

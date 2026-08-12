@@ -1,0 +1,37 @@
+name: Archive specs
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# On merge to main, fold completed change proposals into current truth
+# (openspec/specs) and move them to openspec/changes/archive. See
+# docs/agentic-workflow.md.
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fold + archive completed changes
+        run: node scripts/archive-changes.mjs
+
+      - name: Commit archive changes (if any)
+        run: |
+          if [ -n "$(git status --porcelain openspec)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add openspec
+            git commit -m "chore(specs): archive completed changes into current truth"
+            git push
+          else
+            echo "No changes to archive."
+          fi

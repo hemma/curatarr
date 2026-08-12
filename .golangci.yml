@@ -1,0 +1,47 @@
+# golangci-lint configuration. See https://golangci-lint.run
+# Run: golangci-lint run   (from a module dir or with --path-prefix)
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec          # security issues
+    - revive         # style / best practices
+    - bodyclose      # http response bodies closed
+    - sqlclosecheck  # sql rows/stmts closed
+    - gocritic       # opinionated diagnostics
+    - misspell
+    - unconvert
+    - unparam
+  settings:
+    revive:
+      rules:
+        - name: exported
+          disabled: false
+    gosec:
+      excludes:
+        - G104 # handled by errcheck
+  # v2 moved per-path exclusions out of `issues.exclude-rules` to here.
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - unparam
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-same-issues: 0

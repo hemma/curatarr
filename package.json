@@ -1,0 +1,32 @@
+{
+  "name": "agentic-base-template",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Opinionated monorepo template: Go services + Next.js web, Postgres-is-enough, spec-driven agentic development.",
+  "license": "MIT",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "lint:ci": "biome ci .",
+    "format": "biome format --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "e2e": "npm run e2e --workspaces --if-present",
+    "spec:validate": "node scripts/validate-specs.mjs",
+    "spec:trace": "node scripts/check-ac-traceability.mjs",
+    "ci": "bash scripts/ci-local.sh",
+    "prepare": "lefthook install || true"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@commitlint/cli": "19.6.1",
+    "@commitlint/config-conventional": "19.6.0",
+    "lefthook": "1.10.1",
+    "typescript": "5.7.3"
+  }
+}

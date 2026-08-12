@@ -1,0 +1,32 @@
+# Local development stack. Postgres mirrors production extensions so "works
+# locally" tracks "works in prod". See docs/deployment.md.
+#   docker compose up -d
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional: an OpenTelemetry Collector to view traces locally instead of
+  # shipping to Grafana Cloud. Point OTEL_EXPORTER_OTLP_ENDPOINT at it.
+  # otel-collector:
+  #   image: otel/opentelemetry-collector-contrib:latest
+  #   volumes:
+  #     - ./infra/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+  #   ports: ["4317:4317", "4318:4318"]
+
+volumes:
+  pgdata:

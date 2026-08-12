@@ -1,0 +1,34 @@
+# Fly.io config for the Go API service. Deploy from CI:
+#   flyctl deploy --config infra/fly/api.fly.toml --dockerfile services/api/Dockerfile
+# See docs/deployment.md. Rename "app" per project (bootstrap.sh does this).
+
+app = "CHANGEME-api"
+primary_region = "arn"   # Stockholm; pick your region
+
+[build]
+  dockerfile = "../../services/api/Dockerfile"
+
+[env]
+  ADDR = ":8080"
+  OTEL_SERVICE_NAME = "api"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"     # scale to zero when idle (cheap)
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "15s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "2s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+# Secrets (DATABASE_URL, OTEL_EXPORTER_OTLP_HEADERS, ...) are set out-of-band:
+#   flyctl secrets set DATABASE_URL=... --config infra/fly/api.fly.toml

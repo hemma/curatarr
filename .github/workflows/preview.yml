@@ -1,0 +1,78 @@
+name: PR Preview
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# One ephemeral preview environment per PR. superfly/fly-pr-review-apps deploys
+# on open/reopen/synchronize and DESTROYS the apps when the PR is closed. It
+# comments the preview URLs on the PR.
+#
+# Requires secrets: FLY_API_TOKEN (+ optionally FLY_ORG), and a
+# PREVIEW_DATABASE_URL pointing at a shared preview/staging Postgres. Skipped
+# for forked PRs, which can't access secrets. See docs/deployment.md.
+concurrency:
+  group: preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Skip cleanly on forked PRs (no secret access) and until FLY_API_TOKEN is set.
+  # RUN_CI=false also skips previews (see CLAUDE.md "Turning CI off"); the api/web
+  # jobs below cascade off this one.
+  check:
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.c.outputs.enabled }}
+    steps:
+      - id: c
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ] && [ -n "$FLY_API_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Preview skipped (forked PR or FLY_API_TOKEN unset). See docs/bootstrap-checklist.md."
+          fi
+
+  api:
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pr-${{ github.event.number }}-api
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: deploy
+        uses: superfly/fly-pr-review-apps@1.2.0
+        with:
+          name: CHANGEME-api-pr-${{ github.event.number }}
+          config: infra/fly/api.fly.toml
+          secrets: DATABASE_URL=${{ secrets.PREVIEW_DATABASE_URL }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_ORG: ${{ secrets.FLY_ORG }}
+
+  web:
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pr-${{ github.event.number }}-web
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: deploy
+        uses: superfly/fly-pr-review-apps@1.2.0
+        with:
+          name: CHANGEME-web-pr-${{ github.event.number }}
+          config: infra/fly/web.fly.toml
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_ORG: ${{ secrets.FLY_ORG }}

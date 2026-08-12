@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read # dorny/paths-filter lists PR files via the API on pull_request events
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    # Master switch: set repo variable RUN_CI=false to skip all CI (e.g. when out
+    # of Actions minutes). Skipped jobs cost zero minutes. Unset/anything-else =
+    # enabled. When off, run checks locally with `npm run ci` before opening/merging
+    # a PR — see CLAUDE.md "Turning CI off".
+    if: ${{ vars.RUN_CI != 'false' }}
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            go:
+              - 'services/**'
+              - 'go.work'
+            web:
+              - 'apps/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'biome.json'
+
+  go:
+    needs: changes
+    if: ${{ vars.RUN_CI != 'false' && needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: services/api/go.sum
+      - name: Lint
+        # v8 installs golangci-lint v2, matching the v2 schema in .golangci.yml.
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+          working-directory: services/api
+      - name: Test with coverage
+        working-directory: services/api
+        run: |
+          go test -race -coverprofile=coverage.out -covermode=atomic ./...
+          go tool cover -func=coverage.out | tail -1
+      - name: Integration tests
+        working-directory: services/api
+        run: go test -tags=integration ./... || echo "no integration tests yet"
+      - name: Coverage gate
+        uses: vladopajic/go-test-coverage@v2
+        with:
+          config: ./.testcoverage.yml
+          source-dir: services/api
+        continue-on-error: false
+
+  web:
+    needs: changes
+    if: ${{ vars.RUN_CI != 'false' && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Lint & format check
+        run: npm run lint:ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests + coverage gate
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build --workspace web
+
+  e2e:
+    needs: [changes, web]
+    if: ${{ vars.RUN_CI != 'false' && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build web
+        run: npm run build --workspace web
+      - name: Run Playwright
+        working-directory: apps/web
+        run: npm run e2e

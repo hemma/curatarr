@@ -1,0 +1,32 @@
+# Fly.io config for the Next.js web app. Deploy from CI:
+#   flyctl deploy --config infra/fly/web.fly.toml --dockerfile apps/web/Dockerfile
+# See docs/deployment.md.
+
+app = "CHANGEME-web"
+primary_region = "arn"
+
+[build]
+  dockerfile = "../../apps/web/Dockerfile"
+
+[env]
+  PORT = "3000"
+  NODE_ENV = "production"
+  OTEL_SERVICE_NAME = "web"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "2s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Conventional Commits drive an automated changelog + release PR.
+# See docs/guidelines/git-and-commits.md.
+#
+# OPT-IN: this skips (green) until you set the repo variable ENABLE_RELEASE=true
+# (Settings → Secrets and variables → Actions → Variables). release-please also
+# needs Settings → Actions → General → Workflow permissions →
+#   ✓ Allow GitHub Actions to create and approve pull requests
+# otherwise it errors with "GitHub Actions is not permitted to create ... pull
+# requests". Enabling both turns on automated changelog + release PRs. See
+# docs/bootstrap-checklist.md.
+jobs:
+  release-please:
+    if: ${{ vars.ENABLE_RELEASE == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          release-type: simple
+          token: ${{ secrets.GITHUB_TOKEN }}
